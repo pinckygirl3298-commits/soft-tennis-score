@@ -1,0 +1,206 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="テニススコア">
+<meta name="theme-color" content="#164b39">
+<title>ソフトテニス SCORE</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:#edf4ef;color:#173e32;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
+main{max-width:480px;margin:auto}
+h1{text-align:center;font-size:22px}
+button,select,input{font:inherit;touch-action:manipulation}
+select,input{width:100%;padding:12px;border:1px solid #ccd8d0;border-radius:10px;background:white;margin-bottom:8px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.board{background:#164b39;color:white;padding:18px;border-radius:20px;text-align:center}
+.game{font-size:42px;font-weight:bold}
+.point{font-size:76px;font-weight:bold}
+small{font-size:12px}
+button{border:0;border-radius:12px;padding:15px;font-weight:bold;background:#dce8df;color:#173e32}
+.add{background:#159775;color:white;font-size:22px;padding:24px 4px}
+.orange{background:#c87536}
+.notice{background:white;border-radius:14px;padding:16px;margin-top:12px;text-align:center}
+.warning{background:#ffe4a3;color:#754600;font-size:21px;font-weight:bold}
+hr{border:0;border-top:1px solid #ffffff40}
+.actions{margin-top:12px}
+#history{font-size:14px;line-height:1.8}
+button:disabled{opacity:.4}
+</style>
+</head>
+<body>
+<main>
+<h1>🎾 ソフトテニス SCORE</h1>
+<div class="row">
+<input id="name0" value="娘のペア">
+<input id="name1" value="相手ペア">
+<select id="format">
+<option value="2">3ゲームマッチ</option>
+<option value="3">5ゲームマッチ</option>
+<option value="4" selected>7ゲームマッチ</option>
+<option value="5">9ゲームマッチ</option>
+</select>
+<select id="first">
+<option value="0">娘のペアが先にサーブ</option>
+<option value="1">相手が先にサーブ</option>
+</select>
+</div>
+<div class="board">
+<div id="round"></div>
+<br>
+<div class="row">
+<div><b id="team0"></b><div class="game" id="g0">0</div></div>
+<div><b id="team1"></b><div class="game" id="g1">0</div></div>
+</div>
+<small>ゲームカウント</small>
+<hr>
+<small>ポイント</small>
+<div class="row">
+<div class="point" id="p0">0</div>
+<div class="point" id="p1">0</div>
+</div>
+<p id="call"></p>
+<div class="row">
+<button class="add" id="plus0" onclick="add(0)">＋ 得点</button>
+<button class="add orange" id="plus1" onclick="add(1)">＋ 得点</button>
+</div>
+</div>
+<div class="notice">
+<small>次のサーブ</small>
+<h2 id="server"></h2>
+<div id="position"></div>
+<div id="choices">
+<small>各ペアの最初のサーブ担当</small>
+<div class="row">
+<select id="order0">
+<option value="0">娘：選手Aから</option>
+<option value="1">娘：選手Bから</option>
+</select>
+<select id="order1">
+<option value="0">相手：選手Cから</option>
+<option value="1">相手：選手Dから</option>
+</select>
+</div>
+</div>
+</div>
+<div class="notice" id="alert"></div>
+<div class="row actions">
+<button onclick="undo()">↶ 1点戻す</button>
+<button onclick="resetMatch()">試合リセット</button>
+</div>
+<div class="notice">
+<b>ゲーム履歴</b>
+<div id="history"></div>
+</div>
+<div class="notice">
+<b>過去の試合結果</b>
+<div id="results"></div>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const fresh=()=>({g:[0,0],p:[0,0],log:[],msg:'試合開始',order:[0,0],saved:false});
+let s=fresh(),past=[],results=[];
+const keys=['name0','name1','format','first'];
+try{
+const data=JSON.parse(localStorage.getItem('tennisScoreV1'));
+if(data){
+s=data.s;
+past=data.past||[];
+results=data.results||[];
+keys.forEach(k=>{if(data[k]!=null)$(k).value=data[k]});
+}
+}catch(e){}
+function save(){
+try{
+const data={s,past,results};
+keys.forEach(k=>data[k]=$(k).value);
+localStorage.setItem('tennisScoreV1',JSON.stringify(data));
+}catch(e){}
+}
+function names(){return [$('name0').value||'娘のペア',$('name1').value||'相手ペア']}
+function target(){return Number($('format').value)}
+function finished(){return Math.max(...s.g)>=target()}
+function finalGame(){return s.g.every(v=>v===target()-1)}
+function draw(){
+const name=names();
+const n=s.g[0]+s.g[1];
+const t=s.p[0]+s.p[1];
+const f=finalGame();
+const base=(Number($('first').value)+n)%2;
+const k=Math.floor(t/2);
+const side=f?(base+k)%2:base;
+const player=(s.order[side]+(f?Math.floor(k/2):k))%2;
+const limit=f?7:4;
+const max=Math.max(...s.p);
+const diff=Math.abs(s.p[0]-s.p[1]);
+for(let i=0;i<2;i++){
+$('team'+i).textContent=name[i];
+$('g'+i).textContent=s.g[i];
+$('p'+i).textContent=s.p[i];
+$('plus'+i).disabled=finished();
+$('order'+i).value=s.order[i];
+$('order'+i).disabled=f?t>(i===base?0:2):t>0;
+}
+$('round').textContent=finished()?'試合終了':f?'🔥 ファイナルゲーム':'第'+(n+1)+'ゲーム';
+$('call').textContent=finished()?name[s.g[0]>s.g[1]?0:1]+' 勝利！':max>=limit-1&&diff===0?'デュース':max>=limit&&diff===1?'アドバンテージ':t===0?'ラブオール':s.p[side]+' − '+s.p[1-side];
+$('server').textContent=finished()?'試合終了':name[side]+'・選手'+['A','B','C','D'][side*2+player];
+$('position').textContent=finished()?'':(t%2===0?'右側':'左側')+'からサーブ';
+$('choices').style.display=finished()?'none':'block';
+$('alert').textContent=s.msg;
+$('alert').className='notice'+(s.msg.includes('コートチェンジ')?' warning':'');
+$('history').textContent=s.log.join(' ／ ')||'まだありません';
+$('results').textContent=results.slice(-10).reverse().join('\n')||'まだありません';
+$('results').style.whiteSpace='pre-line';
+$('format').disabled=$('first').disabled=past.length>0;
+save();
+}
+function add(i){
+if(finished())return;
+past.push(JSON.stringify(s));
+const f=finalGame();
+s.p[i]++;
+const t=s.p[0]+s.p[1];
+if(s.p[i]>=(f?7:4)&&s.p[i]-s.p[1-i]>=2){
+s.log.push(s.p.join('−'));
+s.g[i]++;
+s.p=[0,0];
+s.order=[0,0];
+const n=s.g[0]+s.g[1];
+s.msg=finished()?'🏆 試合終了！':n%2?'🔄 コートチェンジ ＋ サーブ交代':'相手ペアにサーブ交代';
+if(finalGame())s.msg+=' ／ ファイナル開始';
+if(finished()){
+results.push(new Date().toLocaleDateString('ja-JP')+' '+names().join(' vs ')+' '+s.g.join('−'));
+s.saved=true;
+}
+}else{
+s.msg=f&&t%4===2?'🔄 コートチェンジ ＋ サーブ交代':t%2===0?(f?'相手ペアにサーブ交代':'ペア内でサーブ担当交代'):'サーブ位置を左右交代';
+}
+draw();
+}
+function undo(){
+if(!past.length)return;
+if(s.saved)results.pop();
+s=JSON.parse(past.pop());
+draw();
+}
+function resetMatch(){
+if(!confirm('新しい試合を開始しますか？'))return;
+s=fresh();
+past=[];
+draw();
+}
+keys.forEach(k=>$(k).onchange=draw);
+[0,1].forEach(i=>{
+$('order'+i).onchange=()=>{
+s.order[i]=Number($('order'+i).value);
+draw();
+};
+});
+draw();
+</script>
+</body>
+</html>
